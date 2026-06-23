@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>G5 — Generative Signature</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    background: #f0efe9;
+    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 32px 20px 48px;
+  }
+
+  h1 {
+    font-size: 10px;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: #999;
+    margin-bottom: 24px;
+    font-weight: 400;
+  }
+
+  /* ── Canvas ── */
+  #stage {
+    width: 100%;
+    max-width: 560px;
+    aspect-ratio: 16 / 9;
+    background: #fff;
+    border: 0.5px solid #ddd;
+    margin-bottom: 32px;
+    overflow: hidden;
+    transition: background 0.3s;
+  }
+  #stage.dark { background: #111; border-color: #333; }
+  #logo-svg { width: 100%; height: 100%; display: block; }
+
+  /* ── Panel ── */
+  .panel {
+    width: 100%;
+    max-width: 560px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .section {
+    padding: 18px 0;
+    border-top: 0.5px solid #d8d7d2;
+  }
+
+  .section-label {
+    font-size: 9px;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: #aaa;
+    margin-bottom: 18px;
+  }
+
+  /* ── Sliders ── */
+  .slider-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+  .slider-row:last-child { margin-bottom: 0; }
+
+  .slider-label {
+    font-size: 11px;
+    letter-spacing: 0.05em;
+    color: #555;
+    width: 120px;
+    flex-shrink: 0;
+  }
+
+  input[type=range] {
+    flex: 1;
+    height: 2px;
+    -webkit-appearance: none;
+    appearance: none;
+    background: #ccc;
+    outline: none;
+    cursor: pointer;
+    border-radius: 2px;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    background: #222;
+    cursor: pointer;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.15);
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    background: #222;
+    border: none;
+    cursor: pointer;
+  }
+
+  .slider-value {
+    font-size: 11px;
+    color: #aaa;
+    width: 32px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+  }
+
+  /* ── Color row ── */
+  .color-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .cswatch {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    cursor: pointer;
+    border: 2.5px solid transparent;
+    flex-shrink: 0;
+    transition: border-color 0.15s;
+  }
+  .cswatch.active { border-color: #444; }
+
+  .pill {
+    font-size: 9px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: #555;
+    border: 0.5px solid #ccc;
+    padding: 7px 14px;
+    border-radius: 20px;
+    cursor: pointer;
+    user-select: none;
+    transition: all 0.15s;
+  }
+  .pill.active { background: #222; color: #fff; border-color: #222; }
+
+  /* ── Seed display ── */
+  .seed-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .seed-num {
+    font-size: 32px;
+    letter-spacing: 0.1em;
+    color: #ddd;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ── Buttons ── */
+  .buttons {
+    width: 100%;
+    max-width: 560px;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px;
+    margin-top: 24px;
+  }
+
+  button {
+    padding: 16px 10px;
+    font-size: 9px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    border: 0.5px solid #bbb;
+    background: transparent;
+    cursor: pointer;
+    color: #333;
+    font-family: inherit;
+    transition: all 0.15s;
+    border-radius: 2px;
+  }
+  button:active { background: #e4e3dd; }
+  button.primary {
+    background: #222;
+    color: #f0efe9;
+    border-color: #222;
+  }
+  button.primary:active { background: #444; }
+</style>
+</head>
+<body>
+
+<h1>G5 &mdash; Generative Signature</h1>
+
+<div id="stage">
+  <svg id="logo-svg" viewBox="60 310 565 285"
+       xmlns="http://www.w3.org/2000/svg"
+       preserveAspectRatio="xMidYMid meet">
+    <g id="sig-group"></g>
+  </svg>
+</div>
+
+<div class="panel">
+
+  <!-- GLOBAL SLIDERS -->
+  <div class="section">
+    <div class="section-label">Controls</div>
+
+    <div class="slider-row">
+      <span class="slider-label">Angle drift</span>
+      <input type="range" id="gl-angle" min="0" max="100" value="0">
+      <span class="slider-value" id="gl-angle-v">0</span>
+    </div>
+    <div class="slider-row">
+      <span class="slider-label">Length</span>
+      <input type="range" id="gl-length" min="0" max="100" value="0">
+      <span class="slider-value" id="gl-length-v">0</span>
+    </div>
+    <div class="slider-row">
+      <span class="slider-label">Stroke weight</span>
+      <input type="range" id="gl-weight" min="0" max="100" value="0">
+      <span class="slider-value" id="gl-weight-v">0</span>
+    </div>
+    <div class="slider-row">
+      <span class="slider-label">Anchor point</span>
+      <input type="range" id="gl-anchor" min="0" max="100" value="50">
+      <span class="slider-value" id="gl-anchor-v">50%</span>
+    </div>
+  </div>
+
+  <!-- COLOR -->
+  <div class="section">
+    <div class="section-label">Color</div>
+    <div class="color-row">
+      <div class="cswatch active" style="background:#1a1a1a" data-color="#1a1a1a"></div>
+      <div class="cswatch" style="background:#2725c1" data-color="#2725c1"></div>
+      <div class="cswatch" style="background:#c12527" data-color="#c12527"></div>
+      <div class="cswatch" style="background:#1a6b3a" data-color="#1a6b3a"></div>
+      <div class="cswatch" style="background:#7a5200" data-color="#7a5200"></div>
+      <div class="cswatch" style="background:#888" data-color="#888"></div>
+      <div class="cswatch" style="background:#f0ede8;border:1px solid #ccc" data-color="#f0ede8"></div>
+      <div class="pill" id="btn-dark">Dark</div>
+    </div>
+  </div>
+
+  <!-- SEED -->
+  <div class="section">
+    <div class="section-label">Seed</div>
+    <div class="seed-row">
+      <span class="seed-num" id="seed-display">—</span>
+    </div>
+  </div>
+
+</div>
+
+<div class="buttons">
+  <button class="primary" id="btn-random">New<br>variation</button>
+  <button id="btn-reset">Reset</button>
+  <button id="btn-export">Export<br>SVG</button>
+</div>
+
+<script>
+// ─────────────────────────────────────────────────────────────────────────────
+// STROKE DEFINITIONS — 7 lines from the real signature
+// ─────────────────────────────────────────────────────────────────────────────
+
+const STROKES = [
+  {
+    id: "yellow", name: "Horizontal sweep",
+    x1: 81.48,  y1: 406.35, x2: 601.97, y2: 424.34,
+    anchorT: 0.5, baseWeight: 5, debugColor: "#b8b800",
+  },
+  {
+    id: "cyan", name: "Wide diagonal",
+    x1: 547.52, y1: 571.24, x2: 78.25,  y2: 404.04,
+    anchorT: 1.0, baseWeight: 13, debugColor: "#00aaaa",
+  },
+  {
+    id: "red", name: "Left peak leg",
+    x1: 358.79, y1: 341.55, x2: 204.21, y2: 587.48,
+    anchorT: 0.0, baseWeight: 4, debugColor: "#cc2222",
+  },
+  {
+    id: "green", name: "Left peak leg (inner)",
+    x1: 205.14, y1: 589.49, x2: 362.30, y2: 361.05,
+    anchorT: 0.0, baseWeight: 3, debugColor: "#33aa33",
+  },
+  {
+    id: "magenta", name: "Right peak leg",
+    x1: 361.05, y1: 361.86, x2: 544.55, y2: 568.74,
+    anchorT: 1.0, baseWeight: 9, debugColor: "#cc00cc",
+  },
+  {
+    id: "orange", name: "Short accent",
+    x1: 602.97, y1: 421.71, x2: 369.02, y2: 476.74,
+    anchorT: 1.0, baseWeight: 3, debugColor: "#dd6600",
+  },
+  {
+    id: "gray", name: "Accent dash",
+    x1: 463.50, y1: 391.16, x2: 517.08, y2: 357.89,
+    anchorT: 0.0, baseWeight: 3, debugColor: "#888",
+  },
+];
+
+// ─────────────────────────────────────────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────────────────────────────────────────
+
+let seed        = 0;
+let color       = "#1a1a1a";
+let darkBg      = false;
+
+const globals = { angle: 0, length: 0, weight: 0, anchor: 50 };
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SEEDED PRNG
+// ─────────────────────────────────────────────────────────────────────────────
+
+function mulberry32(s) {
+  return function() {
+    s = (s + 0x6D2B79F5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function rr(rng, min, max) { return min + rng() * (max - min); }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RENDER
+// ─────────────────────────────────────────────────────────────────────────────
+
+function render() {
+  const rng = mulberry32(seed);
+
+  const maxAngleDeg = globals.angle * 0.9;
+  const maxLenPct   = globals.length * 0.005;
+  const maxWtMult   = globals.weight * 0.03;
+  const globalAnchorT = globals.anchor / 100; // 0–1
+
+  const noVariation = globals.angle === 0 && globals.length === 0 && globals.weight === 0;
+
+  const sigGroup = document.getElementById('sig-group');
+  sigGroup.innerHTML = '';
+
+  STROKES.forEach((s) => {
+    const rAngle  = rr(rng, -maxAngleDeg, maxAngleDeg);
+    const rLen    = 1 + rr(rng, -maxLenPct, maxLenPct);
+    const rWeight = 1 + rr(rng, -maxWtMult, maxWtMult);
+
+    let nx1, ny1, nx2, ny2, weight;
+
+    if (noVariation) {
+      nx1 = s.x1; ny1 = s.y1;
+      nx2 = s.x2; ny2 = s.y2;
+      weight = s.baseWeight;
+    } else {
+      // blend stroke's own anchorT with the global anchor slider
+      const t = s.anchorT * (1 - globalAnchorT / 100) + (globalAnchorT);
+      // actually: globalAnchorT overrides per-stroke anchor proportionally
+      // simple approach: lerp between stroke default and global value
+      const blendedT = s.anchorT + (globalAnchorT - s.anchorT) * 0.6;
+      const clampedT = Math.max(0, Math.min(1, blendedT));
+
+      const ax = s.x1 + clampedT * (s.x2 - s.x1);
+      const ay = s.y1 + clampedT * (s.y2 - s.y1);
+
+      const dx = s.x2 - s.x1, dy = s.y2 - s.y1;
+      const baseAngle  = Math.atan2(dy, dx);
+      const baseLength = Math.sqrt(dx * dx + dy * dy);
+
+      const finalAngle  = baseAngle + rAngle * Math.PI / 180;
+      const finalLength = baseLength * rLen;
+
+      nx1 = ax - clampedT       * finalLength * Math.cos(finalAngle);
+      ny1 = ay - clampedT       * finalLength * Math.sin(finalAngle);
+      nx2 = ax + (1 - clampedT) * finalLength * Math.cos(finalAngle);
+      ny2 = ay + (1 - clampedT) * finalLength * Math.sin(finalAngle);
+      weight = s.baseWeight * rWeight;
+    }
+
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', nx1.toFixed(2));
+    line.setAttribute('y1', ny1.toFixed(2));
+    line.setAttribute('x2', nx2.toFixed(2));
+    line.setAttribute('y2', ny2.toFixed(2));
+    line.setAttribute('stroke', color);
+    line.setAttribute('stroke-width', weight.toFixed(2));
+    line.setAttribute('stroke-linecap', 'round');
+    sigGroup.appendChild(line);
+  });
+
+  document.getElementById('seed-display').textContent = noVariation ? '—' : seed;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// WIRING
+// ─────────────────────────────────────────────────────────────────────────────
+
+[
+  ['gl-angle',  'angle',  'gl-angle-v',  v => v],
+  ['gl-length', 'length', 'gl-length-v', v => v],
+  ['gl-weight', 'weight', 'gl-weight-v', v => v],
+  ['gl-anchor', 'anchor', 'gl-anchor-v', v => v + '%'],
+].forEach(([id, key, vid, fmt]) => {
+  document.getElementById(id).addEventListener('input', function() {
+    globals[key] = +this.value;
+    document.getElementById(vid).textContent = fmt(+this.value);
+    render();
+  });
+});
+
+document.querySelectorAll('.cswatch').forEach(sw => {
+  sw.addEventListener('click', () => {
+    document.querySelectorAll('.cswatch').forEach(s => s.classList.remove('active'));
+    sw.classList.add('active');
+    color = sw.dataset.color;
+    render();
+  });
+});
+
+document.getElementById('btn-dark').addEventListener('click', function() {
+  darkBg = !darkBg;
+  this.classList.toggle('active', darkBg);
+  document.getElementById('stage').classList.toggle('dark', darkBg);
+});
+
+document.getElementById('btn-random').addEventListener('click', () => {
+  if (globals.angle === 0 && globals.length === 0 && globals.weight === 0) {
+    globals.angle = 12; globals.length = 8; globals.weight = 20;
+    document.getElementById('gl-angle').value  = 12; document.getElementById('gl-angle-v').textContent  = '12';
+    document.getElementById('gl-length').value = 8;  document.getElementById('gl-length-v').textContent = '8';
+    document.getElementById('gl-weight').value = 20; document.getElementById('gl-weight-v').textContent = '20';
+  }
+  seed = Math.floor(Math.random() * 99999);
+  render();
+});
+
+document.getElementById('btn-reset').addEventListener('click', () => {
+  seed = 0;
+  globals.angle = 0; globals.length = 0; globals.weight = 0; globals.anchor = 50;
+  document.getElementById('gl-angle').value  = 0;  document.getElementById('gl-angle-v').textContent  = '0';
+  document.getElementById('gl-length').value = 0;  document.getElementById('gl-length-v').textContent = '0';
+  document.getElementById('gl-weight').value = 0;  document.getElementById('gl-weight-v').textContent = '0';
+  document.getElementById('gl-anchor').value = 50; document.getElementById('gl-anchor-v').textContent = '50%';
+  render();
+});
+
+document.getElementById('btn-export').addEventListener('click', () => {
+  const svg = document.getElementById('logo-svg').cloneNode(true);
+  svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  const blob = new Blob(
+    ['<?xml version="1.0" encoding="UTF-8"?>\n' + svg.outerHTML],
+    { type: 'image/svg+xml' }
+  );
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `g5-${seed}.svg`;
+  a.click();
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// INIT
+// ─────────────────────────────────────────────────────────────────────────────
+render();
+</script>
+</body>
+</html>
